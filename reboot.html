@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>FROST // FINAL PROTOCOL</title>
+<style>
+  :root{--bg:#000810; --panel:#071219; --muted:#7d8b8f; --txt:#dff6f7; --accent:#6feaf6; --bad:#ff6b6b; --good:#7ef2a6}
+  html,body{height:100%;}
+  body{margin:0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace; background:linear-gradient(180deg,#000810 0%, #021421 60%); color:var(--txt); display:flex; align-items:center; justify-content:center; padding:20px}
+  .wrap{width:min(980px,96vw)}
+  .console{background:rgba(3,6,9,0.9); border:1px solid rgba(255,255,255,0.04); border-radius:12px; padding:20px; box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .head{display:flex; align-items:center; gap:10px; color:var(--muted); margin-bottom:12px}
+  .dots{display:flex; gap:6px}
+  .dot{width:10px;height:10px;border-radius:50%}
+  .dot.r{background:#ff6b6b} .dot.y{background:#ffd166} .dot.g{background:#6dfc9a}
+  .title{margin-left:auto; color:#9fbfc5; letter-spacing:.08em}
+  .screen{background:linear-gradient(180deg, rgba(6,10,12,0.92), rgba(3,6,9,0.96)); border:1px solid rgba(255,255,255,0.03); padding:18px; border-radius:8px; min-height:320px}
+  .prompt{font-size:13px; color:#9fdbe0; line-height:1.6}
+  .cursor{display:inline-block; width:10px; background:var(--txt); margin-left:6px; animation:blink 1s steps(2,end) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .access-input{margin-top:12px}
+  .access-input input{width:100%; padding:10px 12px; border-radius:6px; border:1px solid rgba(255,255,255,0.06); background:transparent; color:var(--txt); font-family:inherit}
+  .access-input button{margin-top:8px;padding:8px 12px;border-radius:6px;border:1px solid rgba(0,255,255,0.12);background:linear-gradient(180deg,#02131a,#041620);color:var(--accent);cursor:pointer}
+  .meta{display:flex; gap:10px; align-items:center; margin-top:14px}
+  .timer{font-variant-numeric:tabular-nums; background:rgba(0,0,0,0.35); padding:.3rem .6rem; border-radius:6px; border:1px solid rgba(255,255,255,0.04)}
+  .muted{color:var(--muted); font-size:13px}
+
+  /* puzzle */
+  .puzzle{display:none; margin-top:16px}
+  .grid{display:flex; flex-direction:column; gap:8px; margin-top:12px}
+  .cell{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); padding:12px 14px; border-radius:6px; border:1px solid rgba(255,255,255,0.03); cursor:pointer}
+  .cell:hover{box-shadow:0 6px 18px rgba(0,0,0,0.6); transform:translateY(-1px)}
+  .cell.bad{border-color:rgba(255,90,90,0.18)}
+  .cell.ok{border-color:rgba(110,240,170,0.15)}
+  .notice{margin-top:12px; font-size:13px}
+
+  /* attempts */
+  .attempts{margin-top:10px; color:var(--muted); font-size:13px}
+
+  /* final choices */
+  .final {
+    display: none;
+    margin-top: 16px;
+    padding: 12px;
+    border-radius: 8px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.2), rgba(0,0,0,0.15));
+    border: 1px solid rgba(255,255,255,0.03);
+  }
+  .final .row {
+    display: flex;
+    gap: 24px;
+    align-items: stretch;
+    justify-content: space-between;
+    margin-top: 22px;
+    margin-bottom: 10px;
+  }
+  .btn {
+    flex: 1 1 48%;
+    min-width: 0;
+    padding: 32px 0;
+    border-radius: 16px;
+    border: 1.5px solid rgba(255,255,255,0.09);
+    background: linear-gradient(180deg,#0b2230 0%, #1d3f4e 100%);
+    color: var(--txt);
+    cursor: pointer;
+    font-size: 1.22em;
+    font-family: inherit;
+    font-weight: 700;
+    box-shadow: 0 7px 32px 0 rgba(20,40,50,0.18), 0 1.5px 0 0 rgba(255,255,255,0.04) inset;
+    transition: transform 0.17s, box-shadow 0.19s, background 0.19s;
+    position: relative;
+    outline: none;
+    letter-spacing: 0.03em;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn.restore {
+    border-color: rgba(110,240,170,0.21);
+    color: var(--good);
+    background: linear-gradient(180deg, #0b2c1c 0%, #1b4939 100%);
+    box-shadow: 0 7px 32px 0 rgba(30,80,60,0.13), 0 1.5px 0 0 rgba(110,240,170,0.07) inset;
+  }
+  .btn.release {
+    border-color: rgba(255,110,110,0.21);
+    color: var(--bad);
+    background: linear-gradient(180deg, #2a0b10 0%, #4f1d1b 100%);
+    box-shadow: 0 7px 32px 0 rgba(90,30,40,0.13), 0 1.5px 0 0 rgba(255,110,110,0.07) inset;
+  }
+  .btn:hover, .btn:focus {
+    transform: translateY(-3px) scale(1.025);
+    box-shadow: 0 14px 48px 0 rgba(80,160,180,0.16), 0 2.5px 0 0 rgba(255,255,255,0.07) inset;
+    z-index: 2;
+    background-position: 0 10px;
+    filter: brightness(1.08) saturate(1.1);
+  }
+  .btn.restore:hover, .btn.restore:focus {
+    background: linear-gradient(180deg, #0d3c23 0%, #1f6d47 100%);
+    box-shadow: 0 18px 52px 0 rgba(30,120,80,0.19), 0 2.5px 0 0 rgba(110,240,170,0.11) inset;
+  }
+  .btn.release:hover, .btn.release:focus {
+    background: linear-gradient(180deg, #3a0b18 0%, #7a2d2b 100%);
+    box-shadow: 0 18px 52px 0 rgba(160,30,40,0.19), 0 2.5px 0 0 rgba(255,110,110,0.11) inset;
+  }
+  .btn:disabled, .btn[disabled] {
+    opacity: 0.6;
+    filter: grayscale(0.2) brightness(0.92);
+    cursor: not-allowed;
+    box-shadow: none;
+    pointer-events: none;
+  }
+
+  @media (max-width: 600px) {
+    .final .row {
+      flex-direction: column;
+      gap: 18px;
+    }
+    .btn {
+      width: 100%;
+      min-width: 0;
+      padding: 22px 0;
+      font-size: 1.1em;
+    }
+  }
+  .veil{position:fixed; inset:0; background:#000; opacity:0; pointer-events:none; transition:opacity .9s ease}
+  .veil.show{opacity:1; pointer-events:auto}
+  .result{margin-top:12px; font-size:14px}
+
+  @media(max-width:600px){.wrap{padding:10px}}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="console" role="main" aria-label="Frost final protocol">
+      <div class="head">
+        <div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+        <div class="muted">ACCESS NODE: MEMORY // FROST_CORE</div>
+        <div class="title">FINAL PROTOCOL</div>
+      </div>
+
+      <div class="screen" id="screen">
+        <div id="accessScreen">
+          <div class="hacklines" id="hackLines">
+  <div class="hackline" style="color:#a0b0b0">&gt; LAST UPLOAD DETECTED; I.C Frost</div>
+  <div class="hackline" style="color:#a0b0b0">&gt; STATUS: Last active 9 hours ago</div>
+  <div class="hackline">&nbsp;</div>
+<div class="hackline" style="color:#a0b0b0">&gt; NODE: FROST_CORE</div>
+  <div class="hackline">&nbsp;</div>
+<div class="hackline" style="color:#a0b0b0">&gt; AUTHENTICATION REQUIRED</div>
+  <div class="hackline" style="color:#a0b0b0">&gt; Awaiting command...</div>
+</div>
+       
+          <form class="access-input" id="accessForm" autocomplete="off" style="margin-top:32px; display:flex; align-items:center">
+            <span style="color:#ffffff; font-size:16px; font-family:inherit">&gt;</span>
+            <input id="accessInput" aria-label="access key" autocapitalize="characters"
+              style="background:transparent;border:none;outline:none;color:var(--txt);font-family:inherit;font-size:16px;width:120px;margin-left:8px;padding:0;box-shadow:none;" autofocus autocomplete="off" spellcheck="false" />
+            <span class="cursor"></span>
+          </form>
+        </div>
+
+        <div id="puzzleScreen" class="puzzle" aria-hidden="true">
+          <div class="meta">
+            <div class="muted">STATUS:</div>
+            <div id="statusLine">Find the anomalous fragment in Frost's memory.</div>
+            <div style="margin-left:auto; display:flex; gap:8px; align-items:center">
+              <div class="muted">TIMER</div><div class="timer" id="timer">10:00</div>
+            </div>
+          </div>
+          <div class="notice">Frost's memory grid shows five fragments. One fragment contains an anomaly — click it to isolate.</div>
+          <div class="grid" id="grid"></div>
+          <div class="attempts" id="attempts">Attempts left: 3</div>
+        </div>
+
+        <div id="scrambleScreen" class="puzzle" aria-hidden="true" style="display:none">
+          <div class="meta">
+            <div class="muted">STATUS:</div>
+            <div id="scrambleStatus">Reconstruct the access code: tap words in correct order.</div>
+            <div style="margin-left:auto; display:flex; gap:8px; align-items:center">
+              <div class="muted">TIMER</div><div class="timer" id="timerScramble">10:00</div>
+            </div>
+          </div>
+          <div class="notice" id="scrambleNotice"></div>
+          <div id="scrambleWords" style="display:flex;gap:10px;flex-wrap:wrap;margin:18px 0"></div>
+          <div class="attempts" id="scrambleAttempts"></div>
+        </div>
+
+
+
+
+        <!-- Krantenpuzzel (krantenScreen) -->
+        <div id="krantenScreen" class="puzzle" aria-hidden="true" style="display:none">
+          <div class="meta">
+            <div class="muted">STATUS:</div>
+            <div id="krantenStatus">Krantenpuzzel — vul de ontbrekende woorden in.</div>
+            <div style="margin-left:auto; display:flex; gap:8px; align-items:center">
+              <div class="muted">TIMER</div><div class="timer" id="timerKranten">10:00</div>
+            </div>
+          </div>
+          <div class="notice" id="krantenNotice"></div>
+          <div style="display: flex; gap: 24px; align-items: flex-start; margin-top: 18px;">
+            <form id="krantenForm" autocomplete="off" style="flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:10px;">
+              <div id="krantenPuzzleText" style="font-size:15px;line-height:1.7;margin-bottom:10px;">
+                <!-- Puzzle text is inserted by JS -->
+              </div>
+              <div style="display:flex; gap:9px; margin-bottom:8px;">
+                <input id="krantenInput1" aria-label="eerste woord" autocapitalize="characters" maxlength="24"
+                  style="flex:1 1 0; min-width:0; padding:8px 10px; border-radius:6px; border:1px solid rgba(255,255,255,0.06); background:transparent; color:var(--txt); font-family:inherit; font-size:15px" autocomplete="off" spellcheck="false" placeholder="woord 1" />
+                <input id="krantenInput2" aria-label="tweede woord" autocapitalize="characters" maxlength="24"
+                  style="flex:1 1 0; min-width:0; padding:8px 10px; border-radius:6px; border:1px solid rgba(255,255,255,0.06); background:transparent; color:var(--txt); font-family:inherit; font-size:15px" autocomplete="off" spellcheck="false" placeholder="woord 2" />
+                <input id="krantenInput3" aria-label="derde woord" autocapitalize="characters" maxlength="24"
+                  style="flex:1 1 0; min-width:0; padding:8px 10px; border-radius:6px; border:1px solid rgba(255,255,255,0.06); background:transparent; color:var(--txt); font-family:inherit; font-size:15px" autocomplete="off" spellcheck="false" placeholder="woord 3" />
+              </div>
+              <button class="btn" style="width:min(140px,100%);margin-top:0" type="submit">Controleer</button>
+              <div class="result" id="krantenResult" style="margin-top:8px"></div>
+              <div class="attempts" id="krantenAttempts" style="margin-top:8px"></div>
+            </form>
+            <img src="images3/krantenkop kerst.jpg" alt="Kerstkrantenkop" style="max-width:280px; border-radius:6px; border:1.5px solid #e0e7ea; box-shadow:0 2px 8px rgba(30,40,60,0.10); background:#101c22;" />
+          </div>
+        </div>
+
+        <!-- Muziekpuzzel (musicScreen) -->
+        <div id="musicScreen" class="puzzle" aria-hidden="true" style="display:none">
+          <div class="meta">
+            <div class="muted">STATUS:</div>
+            <div id="musicStatus">Music puzzle — find the missing word.</div>
+            <div style="margin-left:auto; display:flex; gap:8px; align-items:center">
+              <div class="muted">TIMER</div><div class="timer" id="timerMusic">10:00</div>
+            </div>
+          </div>
+          <div class="notice" id="musicNotice" style="margin-bottom:14px">
+            Play the song and listen carefully. One word is missing.
+          </div>
+          <form class="access-input" id="musicForm" autocomplete="off" style="margin-bottom:14px">
+            <button type="button" class="btn" id="playMusicBtn" style="margin-bottom:10px">▶ PLAY SONG</button>
+            <audio id="musicAudio" src="audio/muziek.mp3"></audio>
+            <label for="musicInput" style="display:block;color:var(--accent);font-size:15px;margin-bottom:6px">&gt; Missing word:</label>
+            <input id="musicInput" aria-label="missing word" autocapitalize="characters"
+              style="background:transparent;border:none;outline:none;color:var(--txt);font-family:inherit;font-size:16px;width:180px;padding:0;box-shadow:none;" autocomplete="off" spellcheck="false" placeholder="missing word" />
+            <span class="cursor"></span>
+          </form>
+          <div class="result" id="musicResult" style="margin-top:10px"></div>
+          <div class="attempts" id="musicAttempts">Attempts left: 3</div>
+        </div>
+
+        <!-- Inari Puzzle (added after muziekpuzzel) -->
+        <div id="inariScreen" class="puzzle" aria-hidden="true" style="display:none">
+          <div class="meta">
+            <div class="muted">STATUS:</div>
+            <div id="inariStatus">Final integrity check — location binding required.</div>
+            <div style="margin-left:auto; display:flex; gap:8px; align-items:center">
+              <div class="muted">TIMER</div><div class="timer" id="timerInari">10:00</div>
+            </div>
+          </div>
+          <div class="notice" id="inariNotice" style="margin-bottom:14px">
+            Coordinates detected: <span style="color:var(--accent)">68°57'30.6"N 27°01'16.7"E</span><br>
+            <span style="color:var(--muted)">Enter the location name to confirm integrity.</span>
+          </div>
+          <form class="access-input" id="inariForm" autocomplete="off">
+            <label for="inariInput" style="display:block;color:var(--accent);font-size:15px;margin-bottom:6px">&gt; Enter location name:</label>
+            <input id="inariInput" aria-label="location name" autocapitalize="characters"
+              style="background:transparent;border:none;outline:none;color:var(--txt);font-family:inherit;font-size:16px;width:160px;padding:0;box-shadow:none;" autocomplete="off" spellcheck="false" />
+            <span class="cursor"></span>
+          </form>
+          <div class="result" id="inariResult" style="margin-top:10px"></div>
+          <div class="attempts" id="inariAttempts">Attempts left: 3</div>
+        </div>
+
+        <div id="finalScreen" class="final" aria-hidden="true">
+          <div class="muted">Integrity: <span id="integrity">--</span></div>
+          <h3 style="margin:8px 0 6px 0; text-align:center; font-size:1.22em; letter-spacing:0.04em;">Final command required</h3>
+          <div class="row">
+            <button class="btn restore" id="btnRestore">RESTORE I.C. FROST</button>
+            <button class="btn release" id="btnRelease">RELEASE &amp; FORGET</button>
+          </div>
+          <div class="result" id="finalResult"></div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <div class="veil" id="veil"></div>
+
+<script>
+(function(){
+  // CONFIG
+  const ACCESS_KEY = 'AWAKE'; // typed to enter
+  const PUZZLE_FRAGMENTS = [
+    'SILENT TABLE — family place, chairs empty',
+    'FROZEN SLED — tracks lead nowhere',
+    'CLOCK TOWER — hands removed, reflection off by one', // correct anomaly
+    'LONELY TREE — single light, unlit',
+    'FROSTED WINDOW — breath marks in corner'
+  ];
+  const CORRECT_INDEX = 2; // zero-based
+  let attempts = 3;
+  let timer = 10 * 60; // seconds
+  let timerTick = null;
+
+  // elements
+  const accessInput = document.getElementById('accessInput');
+  const accessBtn = document.getElementById('accessBtn');
+  const accessScreen = document.getElementById('accessScreen');
+  const puzzleScreen = document.getElementById('puzzleScreen');
+  const grid = document.getElementById('grid');
+  const attemptsEl = document.getElementById('attempts');
+  const statusLine = document.getElementById('statusLine');
+  const timerEl = document.getElementById('timer');
+  const finalScreen = document.getElementById('finalScreen');
+  const integrityEl = document.getElementById('integrity');
+  const btnRestore = document.getElementById('btnRestore');
+  const btnRelease = document.getElementById('btnRelease');
+  const finalResult = document.getElementById('finalResult');
+  const veil = document.getElementById('veil');
+
+  // --- HACK SCREEN ACCESS ---
+  accessInput.focus();
+  function normalize(s){ return (s||'').toString().trim().toUpperCase(); }
+  // Remove submit button & hint, use form submit for Enter
+  const accessForm = document.getElementById('accessForm');
+  accessForm.addEventListener('submit', function(e){
+    e.preventDefault();
+    tryAccess();
+  });
+  accessInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){e.preventDefault(); tryAccess();} });
+
+  let accessLocked = false;
+  function tryAccess(){
+    if(accessLocked) return;
+    const v = normalize(accessInput.value);
+    if(!v) return flash(accessInput);
+    if(v === ACCESS_KEY){
+      accessLocked = true;
+      animateAccessGranted();
+    } else {
+      flash(accessInput);
+      log('> AUTH FAILED');
+      accessInput.value = '';
+      accessInput.focus();
+    }
+  }
+
+  function animateAccessGranted(){
+    // Fade in ACCESS GRANTED and then show puzzle
+    const hackLines = document.getElementById('hackLines');
+    const granted = document.createElement('div');
+    granted.textContent = '> ACCESS GRANTED';
+    granted.style.color = 'var(--good)';
+    granted.style.opacity = 0;
+    granted.style.fontWeight = 'bold';
+    granted.style.fontSize = '1.15em';
+    granted.style.transition = 'opacity .6s';
+    hackLines.appendChild(granted);
+    setTimeout(()=>{ granted.style.opacity = 1; }, 30);
+    setTimeout(()=>{
+      // fade out access screen, show puzzle
+      accessScreen.style.opacity = 1;
+      accessScreen.style.transition = 'opacity .5s';
+      accessScreen.style.opacity = 0;
+      setTimeout(()=>{
+        accessScreen.style.display = 'none';
+        puzzleScreen.style.display = 'block';
+        puzzleScreen.setAttribute('aria-hidden','false');
+        buildGrid();
+        startTimer();
+        log('> AUTH OK — memory grid unlocked.');
+      }, 450);
+    }, 900);
+  }
+
+  function flash(el){
+    el.animate([{boxShadow:'0 0 0 3px rgba(255,90,90,0.14)'},{boxShadow:'none'}],{duration:320});
+  }
+
+  function buildGrid(){
+    grid.innerHTML = '';
+    // shuffle copy to be less obvious
+    const items = PUZZLE_FRAGMENTS.map((t,i)=>({t,i})).sort(()=>Math.random()-0.5);
+    items.forEach(it=>{
+      const div = document.createElement('div');
+      div.className='cell';
+      div.textContent = it.t;
+      div.dataset.index = it.i; // original index
+      div.addEventListener('click', onCellClick);
+      grid.appendChild(div);
+    });
+  }
+
+  function onCellClick(e){
+    const div = e.currentTarget;
+    const idx = Number(div.dataset.index);
+    if(attempts<=0) return;
+    if(idx === CORRECT_INDEX){
+      div.classList.add('ok');
+      solved();
+    } else {
+      attempts--;
+      div.classList.add('bad');
+      attemptsEl.textContent = `Attempts left: ${attempts}`;
+      statusLine.textContent = 'Anomaly not isolated — system integrity falling.';
+      log('> incorrect fragment isolated.');
+      if(attempts<=0){
+        failAll();
+      }
+    }
+  }
+
+  // --- PUZZLE 1: MEMORY GRID ---
+  function solved(){
+    statusLine.textContent = 'Anomaly isolated. Integrity nominal.';
+    integrityEl.textContent = 'STABLE';
+    // Next: show scramble puzzle after a quick pause
+    setTimeout(()=>{
+      puzzleScreen.style.display = 'none';
+      showScramblePuzzle();
+    }, 650);
+    log('> Anomaly stabilized — next protocol check.');
+  }
+
+  function failAll(){
+    statusLine.textContent = 'All attempts exhausted. Memory corruption irreversible.';
+    integrityEl.textContent = 'CRITICAL';
+    setTimeout(()=>{
+      puzzleScreen.style.display = 'none';
+      showScramblePuzzle(true); // fail mode
+    }, 650);
+    log('> MEMORY CORRUPTION — next protocol check.');
+  }
+
+  // --- TIMER ---
+  function startTimer(){
+    // Guard: only start if not already running
+    if (timerTick) return;
+    renderAllTimers();
+    timerTick = setInterval(()=>{
+      timer--;
+      if(timer<=0){
+        clearInterval(timerTick);
+        timerTick = null;
+        onTimerExpired();
+        return;
+      }
+      renderAllTimers();
+    },1000);
+  }
+  function stopTimer(){
+    if(timerTick) {
+      clearInterval(timerTick);
+      timerTick = null;
+    }
+  }
+  function renderAllTimers(){
+    const m=Math.floor(timer/60), s=timer%60, txt = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    if(timerEl) timerEl.textContent = txt;
+    const t2 = document.getElementById('timerScramble');
+    if(t2) t2.textContent = txt;
+    const tK = document.getElementById('timerKranten');
+    if(tK) tK.textContent = txt;
+    const tM = document.getElementById('timerMusic');
+    if(tM) tM.textContent = txt;
+    const tI = document.getElementById('timerInari');
+    if(tI) tI.textContent = txt;
+  }
+
+  function onTimerExpired(){
+    // Show timer expired on whatever puzzle is visible
+    if(puzzleScreen && puzzleScreen.style.display==='block'){
+      statusLine.textContent = 'TIMER EXPIRED — FROST HOUR enforced.';
+    }
+    if(scrambleScreen && scrambleScreen.style.display==='block'){
+      scrambleStatus.textContent = 'TIMER EXPIRED — FROST HOUR enforced.';
+    }
+    if(krantenScreen && krantenScreen.style.display==='block'){
+      krantenStatus.textContent = 'TIMER EXPIRED — FROST HOUR enforced.';
+    }
+    if(inariScreen && inariScreen.style.display==='block'){
+      inariStatus.textContent = 'TIMER EXPIRED — FROST HOUR enforced.';
+    }
+    log('> TIMER EXPIRED — lockdown remains.');
+    // reveal final but disable restore
+    finalScreen.style.display = 'block';
+    integrityEl.textContent = 'EXPIRED';
+    btnRestore.disabled = true;
+    btnRelease.disabled = false;
+  }
+
+  // --- PUZZLE 2: SCRAMBLE ---
+  // Words and order
+  const SCRAMBLE_WORDS = ["PROTOCOL", "FROST", "ACCESS", "GRANTED"];
+  const SCRAMBLE_ORDER = [2,0,1,3]; // ACCESS PROTOCOL FROST GRANTED
+  let scrambleScreen = document.getElementById('scrambleScreen');
+  let scrambleStatus = document.getElementById('scrambleStatus');
+  let scrambleWordsDiv = document.getElementById('scrambleWords');
+  let scrambleNotice = document.getElementById('scrambleNotice');
+  let scrambleAttemptsEl = document.getElementById('scrambleAttempts');
+  let scrambleSelected = [];
+  let scrambleTries = 0;
+  let scrambleFail = false;
+  function showScramblePuzzle(failMode){
+    scrambleFail = !!failMode;
+    scrambleScreen.style.display = 'block';
+    scrambleScreen.setAttribute('aria-hidden','false');
+    scrambleStatus.textContent = 'Reconstruct the access code: tap words in correct order.';
+    scrambleNotice.textContent = '';
+    scrambleAttemptsEl.textContent = '';
+    scrambleSelected = [];
+    scrambleTries = 0;
+    // shuffle
+    let indices = [0,1,2,3];
+    indices = indices.sort(()=>Math.random()-0.5);
+    scrambleWordsDiv.innerHTML = '';
+    indices.forEach(i=>{
+      const btn = document.createElement('button');
+      btn.textContent = SCRAMBLE_WORDS[i];
+      btn.className = "btn";
+      btn.style.marginBottom = "7px";
+      btn.style.fontWeight = "bold";
+      btn.style.fontSize = "1.03em";
+      btn.style.borderColor = "var(--accent)";
+      btn.style.color = "var(--accent)";
+      btn.dataset.idx = i;
+      btn.disabled = false;
+      btn.addEventListener('click', function(){
+        if(btn.disabled) return;
+        btn.disabled = true;
+        scrambleSelected.push(i);
+        btn.style.opacity = 0.6;
+        btn.style.background = "rgba(111,234,246,0.06)";
+        if(scrambleSelected.length === 4){
+          checkScramble();
+        }
+      });
+      scrambleWordsDiv.appendChild(btn);
+    });
+    scrambleAttemptsEl.textContent = '';
+    renderAllTimers();
+  }
+
+  // Instead of logic puzzle, go straight to krantenpuzzel
+  function checkScramble(){
+    scrambleTries++;
+    if(JSON.stringify(scrambleSelected) === JSON.stringify(SCRAMBLE_ORDER)){
+      scrambleNotice.style.color = "var(--good)";
+      scrambleNotice.textContent = "ACCESS CODE ACCEPTED";
+      setTimeout(()=>{
+        scrambleScreen.style.display = 'none';
+        showKrantenPuzzle();
+      }, 800);
+    } else {
+      scrambleNotice.style.color = "var(--bad)";
+      scrambleNotice.textContent = "Incorrect order. Try again.";
+      scrambleSelected = [];
+      // re-enable all
+      const btns = scrambleWordsDiv.querySelectorAll('button');
+      btns.forEach(b=>{b.disabled=false; b.style.opacity=1; b.style.background='';});
+      scrambleAttemptsEl.textContent = `Attempts: ${scrambleTries}`;
+    }
+  }
+
+  // --- PUZZLE 3.5: KRANTENPUZZEL ---
+  // Puzzle: Text with 3 missing words, player must fill in all correctly to proceed.
+  let krantenScreen = document.getElementById('krantenScreen');
+  let krantenStatus = document.getElementById('krantenStatus');
+  let krantenNotice = document.getElementById('krantenNotice');
+  let krantenPuzzleText = document.getElementById('krantenPuzzleText');
+  let krantenForm = document.getElementById('krantenForm');
+  let krantenInput1 = document.getElementById('krantenInput1');
+  let krantenInput2 = document.getElementById('krantenInput2');
+  let krantenInput3 = document.getElementById('krantenInput3');
+  let krantenResult = document.getElementById('krantenResult');
+  let krantenAttemptsEl = document.getElementById('krantenAttempts');
+  let krantenAttempts = 3;
+  // Nieuwe puzzeltekst en antwoorden
+  const KRANTEN_TEXT =
+    'het <span style="color:var(--accent)">[?]</span>, op kerstavond voor de kinderen geplant, kreeg voor den <span style="color:var(--accent)">[?]</span> lekkernijen en <span style="color:var(--accent)">[?]</span> aan de takken';
+  const KRANTEN_ANSWERS = ["BOOMPJE", "HONINGVAL", "SPEELGOED"];
+  function showKrantenPuzzle() {
+    // logicScreen.style.display = 'none'; // logicScreen is removed
+    krantenScreen.style.display = 'block';
+    krantenScreen.setAttribute('aria-hidden', 'false');
+    krantenStatus.textContent = "Krantenpuzzel — vul de ontbrekende woorden in.";
+    krantenPuzzleText.innerHTML = KRANTEN_TEXT;
+    krantenResult.textContent = "";
+    krantenAttempts = 3;
+    krantenAttemptsEl.textContent = "Attempts left: 3";
+    krantenInput1.value = "";
+    krantenInput2.value = "";
+    krantenInput3.value = "";
+    setTimeout(()=>{ krantenInput1 && krantenInput1.focus(); }, 80);
+    renderAllTimers();
+    // --- Krantenkop zoom functionaliteit ---
+    const krantenImg = krantenScreen.querySelector('img[alt="Kerstkrantenkop"]');
+    if (krantenImg && !krantenImg._zoomHandler) {
+      let zoomed = false;
+      krantenImg.style.cursor = "zoom-in";
+      krantenImg.addEventListener('click', function(e) {
+        // Only handle left click (ignore ctrl/cmd/alt/meta for context menu or new tab)
+        if (e.button !== 0) return;
+        e.preventDefault();
+        if (!zoomed) {
+          krantenImg.style.position = "fixed";
+          krantenImg.style.left = "50%";
+          krantenImg.style.top = "50%";
+          krantenImg.style.transform = "translate(-50%,-50%) scale(1.9)";
+          krantenImg.style.zIndex = "2000";
+          krantenImg.style.maxWidth = "98vw";
+          krantenImg.style.maxHeight = "98vh";
+          krantenImg.style.boxShadow = "0 8px 36px 12px rgba(0,0,0,0.38)";
+          krantenImg.style.cursor = "zoom-out";
+          document.body.style.overflow = "hidden";
+          zoomed = true;
+        } else {
+          krantenImg.style.position = "";
+          krantenImg.style.left = "";
+          krantenImg.style.top = "";
+          krantenImg.style.transform = "";
+          krantenImg.style.zIndex = "";
+          krantenImg.style.maxWidth = "280px";
+          krantenImg.style.maxHeight = "";
+          krantenImg.style.boxShadow = "0 2px 8px rgba(30,40,60,0.10)";
+          krantenImg.style.cursor = "zoom-in";
+          document.body.style.overflow = "";
+          zoomed = false;
+        }
+      });
+      // Prevent ctrl/cmd/alt/meta click and context menu on the image
+      krantenImg.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+      krantenImg.addEventListener('mousedown', function(e) {
+        if (e.ctrlKey || e.metaKey || e.button !== 0) e.preventDefault();
+      });
+      krantenImg._zoomHandler = true;
+    }
+  }
+  krantenForm && krantenForm.addEventListener('submit', function(e){
+    e.preventDefault();
+    tryKranten();
+  });
+  krantenInput1 && krantenInput1.addEventListener('keydown', function(e){
+    if(e.key === "Enter"){ e.preventDefault(); tryKranten(); }
+  });
+  krantenInput2 && krantenInput2.addEventListener('keydown', function(e){
+    if(e.key === "Enter"){ e.preventDefault(); tryKranten(); }
+  });
+  krantenInput3 && krantenInput3.addEventListener('keydown', function(e){
+    if(e.key === "Enter"){ e.preventDefault(); tryKranten(); }
+  });
+  function tryKranten() {
+    if(krantenAttempts <= 0) return;
+    const v1 = normalize(krantenInput1.value);
+    const v2 = normalize(krantenInput2.value);
+    const v3 = normalize(krantenInput3.value);
+    if(!v1 || !v2 || !v3) { flash(krantenInput1); flash(krantenInput2); flash(krantenInput3); return; }
+    if(v1 === KRANTEN_ANSWERS[0] && v2 === KRANTEN_ANSWERS[1] && v3 === KRANTEN_ANSWERS[2]) {
+      krantenResult.style.color = "var(--good)";
+      krantenResult.textContent = "Juist! De weg is vrij.";
+      setTimeout(showMusicPuzzle, 700);
+    } else {
+      krantenAttempts--;
+      krantenResult.style.color = "var(--bad)";
+      krantenResult.textContent = "> Onjuist — probeer opnieuw.";
+      krantenAttemptsEl.textContent = `Attempts left: ${krantenAttempts}`;
+      flash(krantenInput1); flash(krantenInput2); flash(krantenInput3);
+      if(krantenAttempts <= 0) {
+        setTimeout(()=>{
+          krantenResult.textContent = "> Pogingen op — automatische release protocol gestart.";
+          showFinal(true);
+        }, 700);
+      }
+    }
+  }
+  // --- PUZZLE 4: MUZIEKPUZZEL ---
+  let musicScreen = document.getElementById('musicScreen');
+  let musicStatus = document.getElementById('musicStatus');
+  let musicNotice = document.getElementById('musicNotice');
+  let musicForm = document.getElementById('musicForm');
+  let musicInput = document.getElementById('musicInput');
+  let musicResult = document.getElementById('musicResult');
+  let musicAttemptsEl = document.getElementById('musicAttempts');
+  let musicAttempts = 3;
+  let playMusicBtn = document.getElementById('playMusicBtn');
+  let musicAudio = document.getElementById('musicAudio');
+  const MUSIC_ANSWER = "MARSHMALLOWS";
+
+  function showMusicPuzzle() {
+    krantenScreen.style.display = 'none';
+    musicScreen.style.display = 'block';
+    musicScreen.setAttribute('aria-hidden', 'false');
+    musicStatus.textContent = "Music puzzle — find the missing word.";
+    musicNotice.style.color = "";
+    musicResult.textContent = "";
+    musicAttempts = 3;
+    musicAttemptsEl.textContent = "Attempts left: 3";
+    musicInput.value = "";
+    setTimeout(()=>{ musicInput && musicInput.focus(); }, 80);
+    renderAllTimers();
+    if(musicAudio) { musicAudio.pause(); musicAudio.currentTime = 0; }
+  }
+
+  // --- Muziekpuzzel play/pause toggle ---
+  if(playMusicBtn && musicAudio) {
+    let isPlaying = false;
+    function updateMusicBtn() {
+      playMusicBtn.textContent = isPlaying ? "⏸ PAUSE SONG" : "▶ PLAY SONG";
+    }
+    playMusicBtn.addEventListener('click', function(e){
+      e.preventDefault();
+      if (!isPlaying) {
+        musicAudio.play();
+      } else {
+        musicAudio.pause();
+      }
+    });
+    musicAudio.addEventListener('play', function() {
+      isPlaying = true;
+      updateMusicBtn();
+    });
+    musicAudio.addEventListener('pause', function() {
+      isPlaying = false;
+      updateMusicBtn();
+    });
+    musicAudio.addEventListener('ended', function(){
+      isPlaying = false;
+      updateMusicBtn();
+    });
+    updateMusicBtn();
+  }
+
+  if(musicForm) {
+    musicForm.addEventListener('submit', function(e){
+      e.preventDefault();
+      tryMusic();
+    });
+  }
+  if(musicInput) {
+    musicInput.addEventListener('keydown', function(e){
+      if(e.key === "Enter"){ e.preventDefault(); tryMusic(); }
+    });
+  }
+  function tryMusic() {
+    if(musicAttempts <= 0) return;
+    const val = normalize(musicInput.value);
+    if(!val) { flash(musicInput); return; }
+    if(val === MUSIC_ANSWER) {
+      musicResult.style.color = "var(--good)";
+      musicResult.textContent = "Correct. Memory resonance restored.";
+      setTimeout(showInariPuzzle, 900);
+    } else {
+      musicAttempts--;
+      musicResult.style.color = "var(--bad)";
+      musicResult.textContent = "> Incorrect — try again.";
+      musicAttemptsEl.textContent = `Attempts left: ${musicAttempts}`;
+      flash(musicInput);
+      if(musicAttempts <= 0) {
+        setTimeout(()=>{
+          musicResult.textContent = "> Attempts exhausted. Automatic release protocol initiated.";
+          showFinal(true);
+        }, 800);
+      }
+    }
+  }
+
+
+  // --- PUZZLE 4: INARI LOCATION PUZZLE ---
+  let inariScreen = document.getElementById('inariScreen');
+  let inariStatus = document.getElementById('inariStatus');
+  let inariNotice = document.getElementById('inariNotice');
+  let inariForm = document.getElementById('inariForm');
+  let inariInput = document.getElementById('inariInput');
+  let inariResult = document.getElementById('inariResult');
+  let inariAttemptsEl = document.getElementById('inariAttempts');
+  let inariAttempts = 3;
+  const INARI_ANSWER = "INARI";
+  function showInariPuzzle() {
+    // Hide previous puzzle (musicScreen)
+    musicScreen.style.display = 'none';
+    inariScreen.style.display = 'block';
+    inariScreen.setAttribute('aria-hidden', 'false');
+    inariStatus.textContent = "Final integrity check — location binding required.";
+    inariNotice.style.color = "";
+    inariResult.textContent = "";
+    inariAttempts = 3;
+    inariAttemptsEl.textContent = "Attempts left: 3";
+    inariInput.value = "";
+    setTimeout(()=>{ inariInput.focus(); }, 80);
+    renderAllTimers();
+  }
+  inariForm.addEventListener('submit', function(e){
+    e.preventDefault();
+    tryInari();
+  });
+  inariInput.addEventListener('keydown', function(e){
+    if(e.key === "Enter"){ e.preventDefault(); tryInari(); }
+  });
+  function tryInari() {
+    if(inariAttempts <= 0) return;
+    const v = normalize(inariInput.value);
+    if(!v) { flash(inariInput); return; }
+    if(v === INARI_ANSWER) {
+      inariResult.style.color = "var(--good)";
+      inariResult.textContent = "Location confirmed. Integrity stable.";
+      setTimeout(showFinal, 700);
+    } else {
+      inariAttempts--;
+      inariResult.style.color = "var(--bad)";
+      inariResult.textContent = "> Location mismatch — integrity dropping...";
+      inariAttemptsEl.textContent = `Attempts left: ${inariAttempts}`;
+      flash(inariInput);
+      if(inariAttempts <= 0) {
+        setTimeout(()=>{
+          inariResult.textContent = "> Attempts exhausted. Automatic release protocol initiated.";
+          showFinal(true);
+        }, 700);
+      }
+    }
+  }
+  function showFinal(autoRelease) {
+    // Hide all puzzles
+    if(musicScreen) musicScreen.style.display = 'none';
+    if(inariScreen) inariScreen.style.display = 'none';
+    finalScreen.style.display = 'block';
+    finalScreen.setAttribute('aria-hidden','false');
+    if(autoRelease) {
+      integrityEl.textContent = 'RELEASED';
+      btnRestore.disabled = true;
+      btnRelease.disabled = false;
+      finalResult.textContent = 'Location check failed — only release possible.';
+    }
+    log('> Protocol complete — ready for final command.');
+    // Timer should continue running, do not stop here!
+  }
+
+  // final buttons
+  btnRestore.addEventListener('click', ()=>{
+    stopTimer();
+    log('> RESTORE initiated.');
+    statusLine.textContent = 'Restoring memory kernel...';
+    finalResult.textContent = 'Restoration complete. Reward: ICFROST-2025-SAVED';
+    // Show kerstboom image as background
+    let kerstboomBg = document.createElement('div');
+    kerstboomBg.style.position = 'fixed';
+    kerstboomBg.style.inset = '0';
+    kerstboomBg.style.zIndex = '9999';
+    kerstboomBg.style.background = 'url("images3/kerstboomlicht.jpeg") center center / cover no-repeat';
+    kerstboomBg.style.transition = 'opacity 0.7s';
+    kerstboomBg.style.opacity = '1';
+    document.body.appendChild(kerstboomBg);
+    // After a pause, show typing story from I.C. Frost
+    setTimeout(()=>{
+      kerstboomBg.style.opacity = '0';
+      setTimeout(()=>{
+        if (kerstboomBg.parentNode) kerstboomBg.parentNode.removeChild(kerstboomBg);
+        // Story container
+        let frostStory = document.createElement('div');
+        frostStory.id = 'frostStory';
+        frostStory.style.position = 'fixed';
+        frostStory.style.inset = '0';
+        frostStory.style.background = 'rgba(0,12,32,0.92)';
+        frostStory.style.display = 'flex';
+        frostStory.style.alignItems = 'center';
+        frostStory.style.justifyContent = 'center';
+        frostStory.style.zIndex = '10000';
+        frostStory.style.padding = '2rem';
+        frostStory.innerHTML = '<pre id="storyText" style="color:var(--txt); font-size:1.15rem; line-height:1.6; font-family:ui-monospace, monospace; white-space:pre-wrap; max-width:720px; margin:auto; text-align:left;"></pre>';
+        document.body.appendChild(frostStory);
+
+        // Typewriter effect
+        const storyLines = [
+          "[BOOT SEQUENCE — RESTORED]",
+          "> I.C. Frost: \"Ik… ik zie weer licht.\"",
+          "> \"Jij hebt het teruggebracht.\"",
+          "> \"De wereld is niet koud meer.\"",
+          "> \"Zoek niet naar cadeaus — jij bent het geschenk.\"",
+          "",
+          "[END OF TRANSMISSION]"
+        ];
+        let storyText = document.getElementById('storyText');
+        let i = 0;
+        function typeLine() {
+          if (i < storyLines.length) {
+            let line = storyLines[i];
+            let charIndex = 0;
+            function typeChar() {
+              if (charIndex < line.length) {
+                storyText.textContent += line[charIndex];
+                charIndex++;
+                setTimeout(typeChar, 40);
+              } else {
+                storyText.textContent += '\n';
+                i++;
+                setTimeout(typeLine, 400);
+              }
+            }
+            typeChar();
+          }
+        }
+        typeLine();
+      }, 700);
+    }, 1500);
+  });
+  btnRelease.addEventListener('click', ()=>{
+    stopTimer();
+    log('> RELEASE initiated.');
+    statusLine.textContent = 'Releasing memory — goodbye.';
+    finalResult.textContent = 'Memory released. System shutting down.';
+    veil.classList.add('show');
+    setTimeout(()=>{ document.body.innerHTML = '<div style="color:var(--txt);font-family:inherit;display:flex;align-items:center;justify-content:center;height:100vh">A cold silence follows — Frost has been released.</div>'; }, 1200);
+  });
+
+  // simple logging to console area
+  function log(msg){ const now = new Date(); const t = now.toLocaleTimeString(); console.log(t,msg); }
+
+})();
+</script>
+</body>
+</html>
